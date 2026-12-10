@@ -702,7 +702,7 @@
     $("#practiceHomeCopy").textContent = practiceMode
       ? "AWS 영역을 골라 정답과 해설을 바로 확인하며 연습합니다."
       : "타이머를 켜고 전 문항을 한 번에 푼 뒤 제출합니다.";
-    $("#examRange").textContent = EXAMS.length ? `${EXAMS.length}세트 · ${EXAMS.length * 65}문항` : "시험 세트";
+    $("#examRange").textContent = EXAMS.length ? `${EXAMS.length}세트 · ${EXAMS.reduce((n, e) => n + e.questions.length, 0)}문항` : "시험 세트";
     $("#categories").innerHTML = TAG_GROUPS.map((g) => {
       return `<a class="category-card" href="#/category/${g.id}">
         <span class="category-icon" aria-hidden="true">${g.icon}</span>
@@ -740,7 +740,7 @@
         `<span class="chip">시험 세트 <b>${EXAMS.length}</b></span>`,
         `<span class="chip">완료한 시험 <b>${completedExams}</b></span>`,
         `<span class="chip">공식 시험 <b>65문항 · 130분</b></span>`,
-        `<span class="chip">실전 배치 <b>${EXAMS.length * 65}</b> / ${t.total}</span>`,
+        `<span class="chip">실전 배치 <b>${EXAMS.reduce((n, e) => n + e.questions.length, 0)}</b> / ${t.total}</span>`,
       ].join("");
 
   }
