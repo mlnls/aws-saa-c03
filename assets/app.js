@@ -135,9 +135,11 @@
       return { ...domain, correct };
     });
   }
-  const domainMixHtml = (exam, attempt) => `<div class="exam-domain-mix">${(attempt ? domainResults(exam, attempt) : domainCounts(exam)).map((domain) =>
+  // 문제를 개편하면 문항 id 가 바뀐다. 답안이 지금 문항과 하나도 맞물리지 않으면 개편 전 응시 기록 (점수만 유효).
+  const legacyAttempt = (exam, attempt) => !!(attempt && exam && !exam.entries.some((en) => attempt.answers && attempt.answers[en.id]));
+  const domainMixHtml = (exam, attempt) => { if (legacyAttempt(exam, attempt)) attempt = null; return `<div class="exam-domain-mix">${(attempt ? domainResults(exam, attempt) : domainCounts(exam)).map((domain) =>
     `<span data-domain="${domain.id}"><small>${esc(domain.shortName || domain.name)} ${domain.weight}%</small><b>${attempt ? `${domain.correct}/${domain.count}` : `${domain.count}문항`}</b></span>`
-  ).join("")}</div>`;
+  ).join("")}</div>`; };
 
   function tally(list) {
     let ok = 0, bad = 0, marked = 0;
@@ -955,7 +957,7 @@
       const mine = rows.filter((r) => r.nickname === S.admPerson && r.correct === false)
         .map((r) => ({ q: byId(r.qid), qid: r.qid, sel: r.choice || [], where: "연습", review: null }));
       (S.adm.exams || []).filter((x) => x.nickname === S.admPerson).forEach((x) => {
-        const e = examOf(x.exam_id); if (!e) return;
+        const e = examOf(x.exam_id); if (!e || legacyAttempt(e, x)) return;
         e.questions.forEach((q, i) => {
           const sel = (x.answers && x.answers[q.id]) || [];
           if (x.status === "paused" && !sel.length) return;
@@ -1068,6 +1070,7 @@
     (S.adm.exams || []).forEach((x) => {
       if (x.exam_id !== setId) return;
       if (x.status === "paused" && !S.rvPaused) return;
+      if (legacyAttempt(examOf(setId), x)) return;
       const cur = by[x.nickname];
       if (!cur || (cur.status === "paused" && x.status === "done")) by[x.nickname] = x;
     });
@@ -1476,6 +1479,7 @@
     const pick = e && reportAttemptOf(e.id, S.reportAttempt);
     if (!e || !pick) { location.hash = e ? "#/" + e.id : "#/exams"; return; }
     const attempt = pick.attempt;
+    if (legacyAttempt(e, attempt)) { renderLegacyReport(e, pick); return; }
     const items = reportItems(e, attempt);
     const total = items.length;
     const correct = items.filter((x) => x.ok).length;
@@ -1565,6 +1569,24 @@
       `<span class="chip">정답률 <b>${rate}%</b></span>`,
     ].join("");
   }
+  // 개편 전 응시 기록: 당시 점수만 보여 주고 문항별 결과는 숨긴다.
+  function renderLegacyReport(e, pick) {
+    const a = pick.attempt;
+    $("#rTitle").textContent = pick.count > 1 ? `${e.title} · ${pick.no}회차` : e.title;
+    $("#rBack").setAttribute("href", "#/" + e.id);
+    $("#rBack").textContent = "← " + e.title;
+    $("#rHero").innerHTML = `<div class="progress-big">
+        <div class="pb-num"><b>${a.correct}</b><span>/ ${a.total} 정답</span></div>
+        <div class="pb-body"><p class="ec-meta"><span>${new Date(a.finishedAt).toLocaleString("ko-KR")}</span></p></div>
+      </div>
+      <p class="report-verdict">문제가 개편되기 전에 응시한 기록이에요. 당시 점수만 남아 있고, 문항별 결과는 볼 수 없어요.
+        <small>새 문제로 다시 응시하면 문항별 리포트를 볼 수 있어요.</small></p>`;
+    ["#rDomains", "#rTags", "#rMap", "#rFilter", "#rList"].forEach((sel) => { $(sel).innerHTML = ""; });
+    $("#rTagFilter").hidden = true;
+    S.reportCtx = null;
+    const ex = $("#rExport"); if (ex) ex.innerHTML = "";
+    $("#stats").innerHTML = `<span class="chip">${esc(e.title)}</span><span class="chip">개편 전 기록 <b>${a.correct} / ${a.total}</b></span>`;
+  }
   function reportCard(x) {
     const { q, sel, ok, pos } = x;
     const dom = MOCK_DOMAINS.find((d) => d.id === x.domain);
@@ -1638,7 +1660,7 @@
       const q = x.q;
       const dom = MOCK_DOMAINS.find((d) => d.id === x.domain);
       const prevWrong = prev.map((a, i) => ({ no: i + 1, a }))
-        .filter(({ a }) => a && a.answers && !sameAnswer(q, a.answers[q.id] || []))
+        .filter(({ a }) => a && a.answers && !legacyAttempt(e, a) && !sameAnswer(q, a.answers[q.id] || []))
         .map(({ no, a }) => ({ attempt: no, picked: (a.answers[q.id] || []).slice() }));
       const whyWrong = {};
       Object.keys(q.why_wrong || {}).forEach((k) => { whyWrong[k] = both(q.why_wrong[k]); });
